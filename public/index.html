@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Todo App</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="container">
+    <h1>Todo App</h1>
+    <form id="task-form">
+      <input type="text" id="task-input" placeholder="Ajouter une nouvelle tâche" required>
+      <button type="submit">Ajouter</button>
+    </form>
+    <div class="filters">
+      <button class="filter-btn active" data-filter="all">Toutes</button>
+      <button class="filter-btn" data-filter="pending">En cours</button>
+      <button class="filter-btn" data-filter="completed">Terminées</button>
+    </div>
+    <ul id="task-list"></ul>
+  </div>
+
+  <script>
+    const taskForm = document.getElementById('task-form');
+    const taskInput = document.getElementById('task-input');
+    const taskList = document.getElementById('task-list');
+    const filterBtns = document.querySelectorAll('.filter-btn');
+    let currentFilter = 'all';
+    let allTasks = [];
+
+    // Load tasks on page load
+    loadTasks();
+
+    // Add task
+    taskForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const title = taskInput.value.trim();
+      if (title) {
+        await addTask(title);
+        taskInput.value = '';
+        loadTasks();
+      }
+    });
+
+    // Filter buttons
+    filterBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        filterBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentFilter = btn.dataset.filter;
+        displayTasks(allTasks);
+      });
+    });
+
+    // Load tasks from server
+    async function loadTasks() {
+      const response = await fetch('/api/tasks');
+      allTasks = await response.json();
+      displayTasks(allTasks);
+    }
+
+    // Display tasks
+    function displayTasks(tasks) {
+      const filteredTasks = tasks.filter(task => {
+        if (currentFilter === 'completed') return task.completed;
+        if (currentFilter === 'pending') return !task.completed;
+        return true;
+      });
+
+      taskList.innerHTML = '';
+      filteredTasks.forEach(task => {
+        const li = document.createElement('li');
+        li.className = task.completed ? 'completed' : '';
+
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.className = 'checkbox';
+        checkbox.checked = task.completed;
+        checkbox.onchange = () => toggleTask(task.id);
+
+        const span = document.createElement('span');
+        span.className = 'task-text';
+        span.textContent = task.title;
+        span.ondblclick = () => editTask(task.id, span);
+
+        const buttonContainer = document.createElement('div');
+        buttonContainer.className = 'task-buttons';
+
+        const editBtn = document.createElement('button');
+        editBtn.textContent = 'Modifier';
+        editBtn.className = 'edit-btn';
+        editBtn.onclick = () => editTask(task.id, span);
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.textContent = 'Supprimer';
+        deleteBtn.className = 'delete-btn';
+        deleteBtn.onclick = () => deleteTask(task.id);
+
+        buttonContainer.appendChild(editBtn);
+        buttonContainer.appendChild(deleteBtn);
+
+        li.appendChild(checkbox);
+        li.appendChild(span);
+        li.appendChild(buttonContainer);
+        taskList.appendChild(li);
+      });
+    }
+
+    // Add task to server
+    async function addTask(title) {
+      await fetch('/api/tasks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title })
+      });
+    }
+
+    // Delete task from server
+    async function deleteTask(id) {
+      await fetch(`/api/tasks/${id}`, { method: 'DELETE' });
+      loadTasks();
+    }
+
+    // Toggle task completion
+    async function toggleTask(id) {
+      await fetch(`/api/tasks/${id}/toggle`, { method: 'PATCH' });
+      loadTasks();
+    }
+
+    // Edit task
+    function editTask(id, span) {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'task-input';
+      input.value = span.textContent;
+      input.onblur = () => saveEdit(id, input.value, span);
+      input.onkeydown = (e) => {
+        if (e.key === 'Enter') saveEdit(id, input.value, span);
+        if (e.key === 'Escape') cancelEdit(span);
+      };
+      span.textContent = '';
+      span.appendChild(input);
+      input.focus();
+    }
+
+    // Save edit
+    async function saveEdit(id, newTitle, span) {
+      if (newTitle.trim()) {
+        await fetch(`/api/tasks/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: newTitle.trim() })
+        });
+      }
+      loadTasks();
+    }
+
+    // Cancel edit
+    function cancelEdit(span) {
+      loadTasks();
+    }
+  </script>
+</body>
+</html>

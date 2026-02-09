@@ -1,0 +1,39 @@
+stages:
+  - test
+  - build
+  - deploy
+
+test:
+  stage: test
+  image: node:18
+  script:
+    - npm install
+    - npm test
+  only:
+    - main
+
+build:
+  stage: build
+  image: node:18
+  script:
+    - npm install --production
+    - npm run build  # if you have a build script
+  artifacts:
+    paths:
+      - node_modules/
+      - app.js
+      - tasks.js
+      - public/
+  only:
+    - main
+
+deploy:
+  stage: deploy
+  image: docker:20.10.16
+  services:
+    - docker:20.10.16-dind
+  script:
+    - docker build -t todo-app .
+    - docker run -d -p 3000:3000 todo-app
+  only:
+    - main
